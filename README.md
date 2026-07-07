@@ -13,14 +13,36 @@ Apple-silicon VM).
 
 ```bash
 chmod +x ctf-toolkit-setup.sh
-./ctf-toolkit-setup.sh                 # full toolkit
-./ctf-toolkit-setup.sh --with-ghidra   # also download + unpack Ghidra
-./ctf-toolkit-setup.sh --no-heavy      # skip the big/slow giants
+./ctf-toolkit-setup.sh                    # interactive category menu (full install if no TTY)
+./ctf-toolkit-setup.sh --all              # install everything, skip the menu
+./ctf-toolkit-setup.sh --only web,crypto  # just those categories
+./ctf-toolkit-setup.sh --with-ghidra      # also download + unpack Ghidra
+./ctf-toolkit-setup.sh --no-heavy         # skip the big/slow giants
 ```
 
+Run with no arguments and you get a checklist to pick which categories to install:
+
+```
+    ┌────────────── CTF Toolkit Setup ──────────────┐
+    │ Select categories (Space toggles, Enter OK):   │
+    │   [*] Web / recon                              │
+    │   [*] Pwn / reverse engineering                │
+    │   [*] Cryptography                             │
+    │   [*] Password cracking                        │
+    │   [*] Forensics / steganography                │
+    │   [*] Networking / packet analysis             │
+    │   [*] Custom tools (CMDR, Qsafe, …)            │
+    │              <Ok>        <Cancel>              │
+    └────────────────────────────────────────────────┘
+```
+
+The menu uses `whiptail` (installed automatically if missing) and falls back to a numbered
+text prompt if it's unavailable. With no terminal (e.g. piped into a CI job) it defaults to a
+full install, so existing automation keeps working unchanged.
+
 > **Heads up:** a full run downloads a lot (sagemath alone is ~1.5 GB, plus angr and
-> optionally Ghidra). On a fresh VM it can take 15–30+ minutes. Use `--no-heavy` for a
-> fast core install while testing.
+> optionally Ghidra). On a fresh VM it can take 15–30+ minutes. Use `--no-heavy`, or pick just
+> the categories you need (`--only pwn` etc.), for a faster install.
 
 ## Requirements
 
@@ -33,19 +55,45 @@ chmod +x ctf-toolkit-setup.sh
 The script **cannot run on macOS** directly (no `apt`/`dpkg`) — run it inside a Linux VM
 or container.
 
+## Categories
+
+The toolkit is split into selectable categories. `base` (build toolchain, Ruby, and
+quality-of-life tools) is always installed; the rest are chosen via the menu, `--all`, or
+`--only`:
+
+| Category | Contents |
+|----------|----------|
+| `web` | recon / fuzzing — nmap, ffuf, nuclei, httpx, feroxbuster, wpscan, … |
+| `pwn` | exploitation / RE — gdb+GEF, radare2, pwntools, ROPgadget, seccomp-tools, angr, … |
+| `crypto` | sagemath, pycryptodome, z3, gmpy2, xortool, RsaCtfTool |
+| `passwd` | john, hashcat, hydra, fcrackzip, pdfcrack, hashcracker |
+| `forensics` | exiftool, steghide, stegseek, zsteg, zbarimg, volatility3, Didier Stevens Suite, … |
+| `net` | wireshark, tshark, tcpdump, masscan, proxychains, impacket, … |
+| `pentest` | AD / recon / pivot — netexec, certipy, bloodhound, subfinder, katana, responder, evil-winrm, ligolo, chisel, … |
+| `custom` | the author's tools — CMDR, Qsafe, BackupHandler |
+
 ## Options
 
 | Flag | Effect |
 |------|--------|
+| *(none)* | Interactive category menu on a terminal; full install when there's no TTY. |
+| `--all` | Install every category, skipping the menu. |
+| `--only <list>` | Install only the named categories, e.g. `--only web,pwn`. |
+| `--menu` | Force the interactive menu even when stdin isn't a login terminal. |
+| `--no-menu` | Never show the menu; default to a full install. |
+| `--update` | Refresh the git/pipx/gem-installed tools (pull + rebuild + upgrade), then verify. |
+| `--verify-only` | Print the ✓/✗ availability table only; install nothing. |
 | `--with-ghidra` | Also install a JDK and download + unpack the latest Ghidra into `~/tools/`. |
 | `--no-heavy` | Skip the large/slow packages: `sagemath` and `angr`. |
-| `--no-extras` | Install only the apt + pip core; skip the Go/gem/git tools (ffuf, nuclei, httpx, pwninit, GEF, gems, RsaCtfTool). |
+| `--no-extras` | Install only the apt + pip core; skip the Go/gem/git tools (ffuf, nuclei, httpx, pwninit, GEF, gems, RsaCtfTool, the Go/pipx pentest suite, and custom tools). |
 | `-h`, `--help` | Print usage and exit. |
 
 Flags can be combined and given in any order, e.g.:
 
 ```bash
-./ctf-toolkit-setup.sh --no-heavy --no-extras
+./ctf-toolkit-setup.sh --only pwn,crypto --no-heavy
+./ctf-toolkit-setup.sh --update            # keep an existing install fresh
+./ctf-toolkit-setup.sh --verify-only       # just re-check what's present
 ```
 
 ## Environment variables
@@ -53,6 +101,7 @@ Flags can be combined and given in any order, e.g.:
 | Variable | Purpose |
 |----------|---------|
 | `GITHUB_TOKEN` | If set, authenticates GitHub API calls so you don't hit the 60 req/hr anonymous rate limit when re-running. |
+| `MAXJOBS` | Parallel-job cap for the git-clone prefetch stage (default: `nproc`, capped at 8). |
 
 ```bash
 GITHUB_TOKEN=ghp_xxx ./ctf-toolkit-setup.sh
@@ -62,34 +111,19 @@ GITHUB_TOKEN=ghp_xxx ./ctf-toolkit-setup.sh
 
 ### Web / recon
 `nmap` · `gobuster` · `sqlmap` · `nikto` · `whatweb` · `wfuzz` · `dirb` ·
-`feroxbuster` · `ffuf` · `nuclei` · `httpx` · `enum4linux` · `snmp` (`snmpwalk`) ·
-`dnsrecon` · `seclists` (wordlists; `rockyou.txt` is extracted to
-`/usr/share/wordlists/rockyou.txt`)
-
-### Advanced recon / web (ProjectDiscovery + Go tools)
-`subfinder` · `dnsx` · `naabu` · `katana` · `amass` · `gau` · `waybackurls` ·
-`dalfox` (XSS) · `gowitness` (screenshots) · `jwt_tool` *(cloned to `~/tools`)*
-— built with `go install` into `~/.local/bin`.
-
-### Active Directory / Windows
-`netexec` (`nxc`) · `impacket` (`impacket-GetUserSPNs`, `-GetNPUsers`, `-secretsdump`,
-`-psexec`, `-wmiexec`, `-ntlmrelayx`, …) · `bloodhound-python` · `certipy` (ADCS) ·
-`kerbrute` · `ldapdomaindump` · `ldap-utils` (`ldapsearch`) · `evil-winrm` ·
-`responder` *(cloned to `~/tools`)*
-
-### Pivoting / tunnelling
-`chisel` · `ligolo-ng` (`ligolo-proxy`) · `sshuttle` · `proxychains4` · `socat` ·
-`uploadserver` (`python3 -m uploadserver`)
+`feroxbuster` · `ffuf` · `nuclei` · `httpx` · `seclists` (wordlists)
 
 ### Binary exploitation / reverse engineering
 `gdb` · `gdb-multiarch` · `GEF` (GDB UI) · `radare2` · `binwalk` · `checksec` ·
 `ltrace` · `strace` · `patchelf` · `pwninit` · `libc6-dbg` · `ROPgadget` · `ropper` ·
+`seccomp-tools` (dump/disasm seccomp filters) ·
 `qemu-user-static` (run x86 binaries on ARM) · build toolchain
 (`build-essential`, `cmake`, `libffi-dev`, `python3-dev`) ·
 `pwntools` · `angr` *(heavy)* · Ghidra *(opt-in via `--with-ghidra`)*
 
 ### Cryptography
 `sagemath` *(heavy)* · `pycryptodome` · `sympy` · `z3-solver` · `gmpy2` ·
+`xortool` (XOR key-length detection + recovery) ·
 `RsaCtfTool` (cloned to `~/tools/RsaCtfTool`)
 
 ### Password cracking
@@ -98,22 +132,38 @@ GITHUB_TOKEN=ghp_xxx ./ctf-toolkit-setup.sh
 ### Forensics / steganography
 `exiftool` · `foremost` · `steghide` · `stegseek` *(amd64 only — ARM needs a source
 build)* · `zsteg` · `outguess` · `pngcheck` · `sleuthkit` · `testdisk` ·
-`bulk-extractor` · `binutils` · `volatility3` (the `vol` command) · `one_gadget`
+`bulk-extractor` · `binutils` · `volatility3` (the `vol` command) · `one_gadget` ·
+`zbarimg` (decode QR codes / barcodes) · **Didier Stevens Suite** —
+`pdfid` · `pdf-parser` · `oledump` · `zipdump` · `base64dump` · plus `oletools`
+(`olevba` / `oleid` / `rtfobj` for Office-macro analysis)
 
 ### Networking / packet analysis
 `wireshark` · `tshark` · `tcpdump` · `netcat-openbsd` · `socat` · `masscan` ·
-`proxychains4` · `dnsutils` (`dig`) · `whois` · `impacket` · `wpscan`
+`proxychains4` · `dnsutils` (`dig`) · `whois` · `impacket`
+
+### Pentest / AD / recon *(category `pentest`)*
+Enumeration: `enum4linux` · `snmp` (`snmpwalk`) · `dnsrecon` · `ldap-utils` (`ldapsearch`) ·
+`seclists` (`rockyou.txt` extracted to `/usr/share/wordlists/rockyou.txt`)
+
+ProjectDiscovery + Go recon/web: `subfinder` · `dnsx` · `naabu` · `katana` · `amass` ·
+`gau` · `waybackurls` · `dalfox` (XSS) · `gowitness` (screenshots) · `jwt_tool`
+*(cloned to `~/tools`)* — built with `go install` into `~/.local/bin`.
+
+Active Directory / Windows: `netexec` (`nxc`) · `bloodhound-python` · `certipy` (ADCS) ·
+`kerbrute` · `ldapdomaindump` · `evil-winrm` · `responder` *(cloned to `~/tools`)*
+
+Pivoting / tunnelling: `chisel` · `ligolo-ng` (`ligolo-proxy`) · `sshuttle` ·
+`uploadserver` (`python3 -m uploadserver`)
 
 ### Misc / quality-of-life
 `git` · `python3-pip` · `pipx` · `jq` · `xxd` · `unzip` · `p7zip-full` ·
-`ripgrep` (`rg`) · `fd-find` (`fdfind`) · `tmux`
+`ripgrep` (`rg`) · `fd-find` (`fdfind`) · `tmux` ·
+`rlwrap` (line editing + history for `nc`/reverse shells)
 
 ### Custom tools
 - [`CMDR`](https://github.com/SP1R4/CMDR) — command manager for CTF players/pentesters.
   Cloned to `~/tools/CMDR`; its installer adds a `cmdr` shell alias and tab completion
-  (open a new shell, then `cmdr -h`). The setup also auto-loads CMDR's `ctf-toolkit`
-  pack, so you get ready-to-run commands (`tk-*`) mapped to the exact binaries and
-  wordlist paths this script installs — browse them with `cmdr -s tk-`.
+  (open a new shell, then `cmdr -h`).
 - [`hashcracker`](https://github.com/SP1R4/hashcracker) — hash identification +
   cracking toolkit (hashcat/John wrapper). Installed via `pipx` as the `hashcracker`
   command (falls back to `pip` if pipx is unavailable).
@@ -123,22 +173,32 @@ build)* · `zsteg` · `outguess` · `pngcheck` · `sleuthkit` · `testdisk` ·
 - [`BackupHandler`](https://github.com/SP1R4/BackupHandler) — backup orchestration with
   local/SSH/S3/MySQL targets, AES-256 encryption, dedup, and scheduling. Installed via
   `pipx` as the `backup-handler` command (falls back to `pip` if pipx is unavailable).
-  CMDR's `ctf-toolkit` pack ships matching `tk-backup*` commands for it.
 
 ## How it works
 
+- **Category-based** — tools are grouped into selectable categories (see above). The
+  interactive menu, `--all`, or `--only` decides which run; a `base` set (build
+  toolchain, Ruby, QoL tools) always installs so cross-category builds don't break.
 - **Idempotent** — re-running skips anything already present (apt/pip/gem/binaries),
-  and `git pull`s RsaCtfTool instead of re-cloning.
+  and `git pull`s the cloned tools instead of re-cloning. `--update` refreshes them
+  on demand (pull + rebuild Qsafe + `pipx upgrade-all` + `gem update`).
+- **Parallel prefetch** — the independent git repos for the selected categories are
+  cloned concurrently (capped by `MAXJOBS`) before their build/install steps run, so
+  the network-bound part overlaps instead of running one repo at a time. pip packages
+  install in a single batched resolver pass.
 - **Architecture-aware** — `dpkg --print-architecture` drives per-arch downloads. On
   `arm64`, tools without ARM builds (stegseek, pwninit) degrade to a clear
   source-build/cargo message rather than failing silently.
 - **Robust downloads** — all fetches use `curl -fsSL --retry 3` so HTTP errors fail
   loudly instead of writing error pages to disk.
 - **Non-interactive** — the Wireshark "allow non-root capture" prompt is pre-answered;
-  apt runs with `DEBIAN_FRONTEND=noninteractive`.
-- **Graceful failure tracking** — a failed tool is recorded, not fatal. At the end you
-  get a ✓/✗ **verification table** plus a list of anything needing manual attention.
-  The script exits non-zero if any tool failed (CI-friendly).
+  apt runs with `DEBIAN_FRONTEND=noninteractive`. Without a TTY the menu is skipped and
+  a full install runs, so CI and piped usage are unaffected.
+- **Graceful failure tracking** — a failed tool is recorded (to a file, so failures from
+  parallel jobs aren't lost), not fatal. At the end you get a ✓/✗ **verification table**
+  scoped to the selected categories, plus a list of anything needing manual attention.
+  The script exits non-zero if any tool failed (CI-friendly). `--verify-only` prints the
+  table without installing.
 
 ## Logs
 
@@ -164,27 +224,32 @@ Both are truncated at the start of each run.
   Skipped by `--no-extras`. If `qsafe` errors with a missing `liboqs.so`, run `sudo ldconfig`.
 - **BackupHandler** — installed via pipx into `~/.local/bin` as `backup-handler`; if it
   isn't found, run `pipx ensurepath` and restart your shell.
-- **Go / pipx tools** — `subfinder`, `dnsx`, `naabu`, `katana`, `gau`, `waybackurls`,
-  `dalfox`, `gowitness`, `chisel`, `nxc`, `certipy`, `bloodhound-python` install into
-  `~/.local/bin`. If a command isn't found, ensure that dir is on `PATH`
-  (`pipx ensurepath`) and open a new shell.
+- **Didier Stevens Suite** — cloned to `~/tools/DidierStevensSuite`; `pdfid`,
+  `pdf-parser`, `oledump`, `zipdump`, and `base64dump` are exposed as wrappers in
+  `/usr/local/bin`. Skipped by `--no-extras`.
+- **seccomp-tools** — installed as a Ruby gem (part of the `--no-extras`-gated gem set);
+  use `seccomp-tools dump ./binary` to read a challenge's syscall filter.
+- **Go / pipx pentest tools** — `subfinder`, `dnsx`, `naabu`, `katana`, `gau`,
+  `waybackurls`, `dalfox`, `gowitness`, `chisel`, `nxc`, `certipy`, `bloodhound-python`
+  install into `~/.local/bin`. If a command isn't found, ensure that dir is on `PATH`
+  (`pipx ensurepath`) and open a new shell. `naabu` needs `libpcap-dev` (installed) at
+  build time.
 - **ligolo-ng** — the proxy installs as `ligolo-proxy`; download the matching **agent**
   for the target host from the [ligolo-ng releases](https://github.com/nicocha30/ligolo-ng/releases).
 - **responder / jwt_tool** — cloned to `~/tools` with a launcher on `PATH`
   (`responder`, `jwt_tool`).
-- **naabu** needs `libpcap-dev` (installed) at build time.
-- These pair with CMDR's `pentest-ad` / `pentest-web` / `pentest-recon` / `pentest-pivot`
-  packs — load them with `cmdr --pack load pentest-ad`, etc.
+- **CMDR packs** — the pentest tools pair with CMDR's `pentest-ad` / `pentest-web` /
+  `pentest-recon` / `pentest-pivot` packs — load them with `cmdr --pack load pentest-ad`, etc.
 - **ARM64** — use `qemu-x86_64 ./challenge` to run x86 challenge binaries.
 
 ## Verifying the install
 
-The script prints a ✓/✗ table at the end. To re-check at any time:
+The script prints a ✓/✗ table (scoped to the categories you installed) at the end. To
+re-check at any time without reinstalling anything:
 
 ```bash
-for c in nmap ffuf feroxbuster gdb radare2 john hashcat exiftool wireshark rg; do
-  command -v "$c" >/dev/null && echo "✓ $c" || echo "✗ $c"
-done
+./ctf-toolkit-setup.sh --verify-only              # all categories
+./ctf-toolkit-setup.sh --verify-only --only pwn   # just one category
 ```
 
 ## License
