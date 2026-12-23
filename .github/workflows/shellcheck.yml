@@ -12,11 +12,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      # Pin the version: the distro's shellcheck drifts, and a code the exclude
+      # list doesn't name can turn CI red without any change to the script.
+      - name: Install shellcheck (pinned)
+        run: |
+          VER=v0.10.0
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${VER}/shellcheck-${VER}.linux.x86_64.tar.xz" | tar -xJ
+          sudo mv "shellcheck-${VER}/shellcheck" /usr/local/bin/
+          shellcheck --version
 
       - name: Run shellcheck
         # SC2024 — sudo doesn't affect redirects (logs are pre-created user-owned files)
         # SC1091 — can't follow sourced /etc/os-release at lint time
         # SC2317/SC2329 — cleanup() is invoked indirectly via trap (code varies by version)
-        run: shellcheck -e SC2024,SC1091,SC2317,SC2329 ctf-toolkit-setup.sh
+        run: shellcheck -e SC2024,SC1091,SC2317,SC2329 ctf-toolkit-setup.sh tests/guards.sh
+
+      - name: Regression guards
+        run: bash tests/guards.sh
