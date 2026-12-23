@@ -34,26 +34,39 @@ RED='\033[0;31m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-APT_LOG="/tmp/ctf_apt_install.log"
-PIP_LOG="/tmp/ctf_pip_install.log"
+# One session scratch dir, random name, mode 700, created in THIS shell. Every
+# temp dir, download and the failure file live under it. This fixes two things:
+#   - mktempd used to append to a TMPDIRS array inside a $(...) subshell, so the
+#     parent never learned the paths and they leaked; dirs are now made under a
+#     root the parent already holds, so nothing needs registering back.
+#   - the old fixed /tmp names (logs, <name>.deb) could be pre-created by another
+#     user as symlinks to redirect our writes. A random 700 dir closes that.
+SESSION_TMP=$(mktemp -d "${TMPDIR:-/tmp}/ctf-setup.XXXXXX")
+chmod 700 "$SESSION_TMP"
+FAILFILE="$SESSION_TMP/failures"
 
-TMPDIRS=()
-# Failures are recorded to a file (not a bash array) so they survive being
-# appended from background subshells during the parallel prefetch stage.
-FAILFILE=$(mktemp)
+# Logs persist for debugging, so they go in a user-owned state dir (mode 700),
+# not world-writable /tmp.
+LOGDIR="${XDG_STATE_HOME:-$HOME/.local/state}/ctf-toolkit-setup"
+mkdir -p "$LOGDIR" && chmod 700 "$LOGDIR" 2>/dev/null
+APT_LOG="$LOGDIR/apt_install.log"
+PIP_LOG="$LOGDIR/pip_install.log"
 
 log()  { echo -e "${GREEN}[+]${NC} $1"; }
 warn() { echo -e "${YELLOW}[!]${NC} $1"; }
 err()  { echo -e "${RED}[-]${NC} $1"; }
+# Failures are recorded to a file (not a bash array) so they survive being
+# appended from background subshells during the parallel prefetch stage.
 record_fail() { printf '%s\n' "$1" >> "$FAILFILE"; }
 
-# Clean up temp dirs + the failure file on exit/interrupt.
-cleanup() {
-    [[ ${#TMPDIRS[@]} -gt 0 ]] && rm -rf "${TMPDIRS[@]}" 2>/dev/null
-    rm -f "$FAILFILE" 2>/dev/null
-}
-trap cleanup EXIT INT TERM
-mktempd() { local d; d=$(mktemp -d); TMPDIRS+=("$d"); echo "$d"; }
+# Remove the session scratch dir on exit. On an interrupt, clean up and exit for
+# real: a bare `trap cleanup INT` runs the handler and then RESUMES the script,
+# so Ctrl-C would not actually stop the install.
+cleanup() { rm -rf "$SESSION_TMP" 2>/dev/null; }
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+mktempd() { mktemp -d "$SESSION_TMP/d.XXXXXX"; }
 
 # ---------------------------------------------------------------------------
 # Category catalog
@@ -238,7 +251,7 @@ install_github_deb() {
         record_fail "gh:$name"
         return
     fi
-    local tmp="/tmp/${name}.deb"
+    local tmp="$SESSION_TMP/${name}.deb"
     log "Downloading $url"
     if ! dl "$tmp" "$url"; then
         err "Download failed for $name"
@@ -365,7 +378,12 @@ install_gef() {
         log "GEF already installed, skipping"; return
     fi
     log "Installing GEF (GDB enhancement)..."
-    if ! bash -c "$("${CURL[@]}" https://gef.blah.cat/sh)" >>"$APT_LOG" 2>&1; then
+    # Download first, then run: `bash -c "$(curl ...)"` runs an EMPTY script and
+    # exits 0 when curl fails, reporting a success that never happened.
+    local gef_sh="$SESSION_TMP/gef.sh"
+    if ! dl "$gef_sh" https://gef.blah.cat/sh >>"$APT_LOG" 2>&1 || [[ ! -s "$gef_sh" ]]; then
+        err "GEF download failed (see $APT_LOG)"; record_fail "gef"
+    elif ! bash "$gef_sh" >>"$APT_LOG" 2>&1; then
         err "GEF install failed (see $APT_LOG)"; record_fail "gef"
     fi
 }
@@ -392,7 +410,7 @@ install_rsactftool() {
     log "RsaCtfTool ready: python3 $dir/RsaCtfTool.py"
 }
 
-# CMDR: command manager for CTF/pentest (https://github.com/SP1R4/CMDR).
+# CMDR: command manager for CTF/pentest (https://github.com/s-markakis/CMDR).
 # Cloned to ~/tools/CMDR; its own installer adds a 'cmdr' alias + tab completion.
 install_cmdr() {
     local dir="$HOME/tools/CMDR"
@@ -402,7 +420,7 @@ install_cmdr() {
     else
         log "Cloning CMDR..."
         mkdir -p "$HOME/tools"
-        if ! git clone --depth 1 https://github.com/SP1R4/CMDR "$dir" >>"$APT_LOG" 2>&1; then
+        if ! git clone --depth 1 https://github.com/s-markakis/CMDR "$dir" >>"$APT_LOG" 2>&1; then
             err "CMDR clone failed"; record_fail "CMDR"; return
         fi
     fi
@@ -427,11 +445,11 @@ install_cmdr() {
     fi
 }
 
-# hashcracker: hash ID + cracking toolkit (https://github.com/SP1R4/hashcracker).
+# hashcracker: hash ID + cracking toolkit (https://github.com/s-markakis/hashcracker).
 # pyproject package with a 'hashcracker' console script — installed via pipx (isolated).
 install_hashcracker() {
     if command -v hashcracker &>/dev/null; then log "hashcracker already installed, skipping"; return; fi
-    local src="git+https://github.com/SP1R4/hashcracker"
+    local src="git+https://github.com/s-markakis/hashcracker"
     if command -v pipx &>/dev/null; then
         log "Installing hashcracker (pipx)..."
         if pipx install "$src" >>"$PIP_LOG" 2>&1; then
@@ -449,7 +467,7 @@ install_hashcracker() {
     fi
 }
 
-# Qsafe: post-quantum file encryption, Kyber1024 + AES-256-GCM (https://github.com/SP1R4/Qsafe).
+# Qsafe: post-quantum file encryption, Kyber1024 + AES-256-GCM (https://github.com/s-markakis/Qsafe).
 # C tool built with make; needs OpenSSL 3 + liboqs. liboqs isn't in apt, so build it
 # from source (library only) into /usr/local, then build+install qsafe on top.
 install_qsafe() {
@@ -483,7 +501,7 @@ install_qsafe() {
     else
         log "Cloning Qsafe..."
         mkdir -p "$HOME/tools"
-        if ! git clone --depth 1 https://github.com/SP1R4/Qsafe "$dir" >>"$APT_LOG" 2>&1; then
+        if ! git clone --depth 1 https://github.com/s-markakis/Qsafe "$dir" >>"$APT_LOG" 2>&1; then
             err "Qsafe clone failed"; record_fail "qsafe"; return
         fi
     fi
@@ -500,11 +518,11 @@ install_qsafe() {
 }
 
 # BackupHandler: backup orchestration — local/SSH/S3/MySQL, encryption, dedup
-# (https://github.com/SP1R4/BackupHandler). pyproject package exposing a
+# (https://github.com/s-markakis/BackupHandler). pyproject package exposing a
 # 'backup-handler' console script — installed via pipx (isolated), pip fallback.
 install_backuphandler() {
     if command -v backup-handler &>/dev/null; then log "backup-handler already installed, skipping"; return; fi
-    local src="git+https://github.com/SP1R4/BackupHandler"
+    local src="git+https://github.com/s-markakis/BackupHandler"
     if command -v pipx &>/dev/null; then
         log "Installing backup-handler (pipx)..."
         if pipx install "$src" >>"$PIP_LOG" 2>&1; then
@@ -879,7 +897,7 @@ prefetch_repos() {
     local specs=()
     in_selected crypto    && specs+=("https://github.com/RsaCtfTool/RsaCtfTool|RsaCtfTool")
     in_selected forensics && specs+=("https://github.com/DidierStevens/DidierStevensSuite|DidierStevensSuite")
-    in_selected custom    && specs+=("https://github.com/SP1R4/CMDR|CMDR" "https://github.com/SP1R4/Qsafe|Qsafe")
+    in_selected custom    && specs+=("https://github.com/s-markakis/CMDR|CMDR" "https://github.com/s-markakis/Qsafe|Qsafe")
     in_selected pentest   && specs+=("https://github.com/lgandx/Responder|responder" "https://github.com/ticarpi/jwt_tool|jwt_tool")
     [[ ${#specs[@]} -eq 0 ]] && return
 

@@ -1,6 +1,6 @@
 # CTF Toolkit Setup
 
-[![ShellCheck](https://github.com/SP1R4/ctf-toolkit-setup/actions/workflows/shellcheck.yml/badge.svg)](https://github.com/SP1R4/ctf-toolkit-setup/actions/workflows/shellcheck.yml)
+[![ShellCheck](https://github.com/s-markakis/ctf-toolkit-setup/actions/workflows/shellcheck.yml/badge.svg)](https://github.com/s-markakis/ctf-toolkit-setup/actions/workflows/shellcheck.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A single, idempotent Bash script that provisions a broad Capture-The-Flag toolset on
@@ -161,16 +161,16 @@ Pivoting / tunnelling: `chisel` · `ligolo-ng` (`ligolo-proxy`) · `sshuttle` ·
 `rlwrap` (line editing + history for `nc`/reverse shells)
 
 ### Custom tools
-- [`CMDR`](https://github.com/SP1R4/CMDR) — command manager for CTF players/pentesters.
+- [`CMDR`](https://github.com/s-markakis/CMDR) — command manager for CTF players/pentesters.
   Cloned to `~/tools/CMDR`; its installer adds a `cmdr` shell alias and tab completion
   (open a new shell, then `cmdr -h`).
-- [`hashcracker`](https://github.com/SP1R4/hashcracker) — hash identification +
+- [`hashcracker`](https://github.com/s-markakis/hashcracker) — hash identification +
   cracking toolkit (hashcat/John wrapper). Installed via `pipx` as the `hashcracker`
   command (falls back to `pip` if pipx is unavailable).
-- [`Qsafe`](https://github.com/SP1R4/Qsafe) — post-quantum file encryption
+- [`Qsafe`](https://github.com/s-markakis/Qsafe) — post-quantum file encryption
   (Kyber1024 + AES-256-GCM). Built from source (cloned to `~/tools/Qsafe`); `liboqs`
   is built first since it isn't in apt. Installs the `qsafe` command into `/usr/local/bin`.
-- [`BackupHandler`](https://github.com/SP1R4/BackupHandler) — backup orchestration with
+- [`BackupHandler`](https://github.com/s-markakis/BackupHandler) — backup orchestration with
   local/SSH/S3/MySQL targets, AES-256 encryption, dedup, and scheduling. Installed via
   `pipx` as the `backup-handler` command (falls back to `pip` if pipx is unavailable).
 
@@ -204,8 +204,8 @@ Pivoting / tunnelling: `chisel` · `ligolo-ng` (`ligolo-proxy`) · `sshuttle` ·
 
 | File | Contents |
 |------|----------|
-| `/tmp/ctf_apt_install.log` | apt / gem / GitHub install output |
-| `/tmp/ctf_pip_install.log` | pip install output |
+| `~/.local/state/ctf-toolkit-setup/apt_install.log` | apt / gem / GitHub install output |
+| `~/.local/state/ctf-toolkit-setup/pip_install.log` | pip install output |
 
 Both are truncated at the start of each run.
 
@@ -254,4 +254,4 @@ re-check at any time without reinstalling anything:
 
 ## License
 
-[MIT](LICENSE) © 2026 SP1R4
+[MIT](LICENSE) © 2026 s-markakis
